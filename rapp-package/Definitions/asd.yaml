@@ -16,7 +16,7 @@ topology_template:
         descriptor_version: 1.0.0
         schema_version: 2.0
         function_description: Test orchestration framework for O-RAN gNB
-        provider: NTUST gNB Test Team
+        provider: Nino
         application_name: rapp-gnb-test
         application_version: 1.0.0
         sme_enabled: true

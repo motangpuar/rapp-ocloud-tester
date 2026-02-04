@@ -23,15 +23,19 @@ Automated test orchestration framework for O-RAN gNB deployments with:
    export KUBECONFIG=/root/l-smo.config
    ```
 
-2. **Verify rApp Manager:**
+2. **Verify ACM Runtime:**
    ```bash
-   kubectl get pods -n nonrtric | grep rappmanager
-   # Should show: rappmanager-0   1/1   Running
+   kubectl get svc -n onap | grep policy-clamp-runtime-acm
+   # Should show:
+   # policy-clamp-runtime-acm      ClusterIP   10.104.91.120    <none>   http-api:6969
+   # policy-clamp-runtime-acm-ext  NodePort    10.108.244.71    <none>   http-api:6969:30969
    ```
 
 3. **rApp Manager Endpoints:**
-   - In-cluster: `http://rappmanager.nonrtric:8080`
-   - NodePort: `http://192.168.8.69:30096` (or your node IP)
+   - NodePort: `http://192.168.8.69:30096`
+   - ACM NodePort: `http://192.168.8.69:30969`
+   
+   **Note:** ACM runs in `onap` namespace, not `nonrtric`
 
 ### Step 1: Package and Upload rApp
 
@@ -284,16 +288,46 @@ make delete-rapp       # Delete rApp completely
 
 **PRIME fails:**
 ```bash
-# Check rApp Manager logs
-kubectl -n nonrtric logs rappmanager-0 --tail=50
+# Check ACM runtime connectivity (ACM runs in onap namespace)
+curl -s "http://192.168.8.69:30969/onap/policy/clamp/acm/v2/compositions" | jq
+
+# Check rApp Manager logs (if running as pod)
+kubectl logs -l app=rappmanager --tail=50 -n <namespace>
 
 # Common issues:
-# - ACM runtime not accessible
+# - ACM runtime not accessible from rApp Manager
 # - Invalid TOSCA structure in compositions.json
-# - DME element format issues
+# - ACM participant (kubernetes) not available
 ```
 
-**Deploy fails:**
+**Deploy fails with "Unable to deploy ACM":**
+```bash
+# 1. Verify ACM service exists
+kubectl get svc -n onap policy-clamp-runtime-acm-ext
+# Should show NodePort on :30969
+
+# 2. Check if composition was created in ACM
+COMPOSITION_ID=$(curl -s "$RAPPMGR/rapps/rapp-gnb-test" | jq -r '.compositionId')
+curl -s "http://192.168.8.69:30969/onap/policy/clamp/acm/v2/compositions/$COMPOSITION_ID" | jq
+
+# 3. Check ACM instance status
+ACM_INSTANCE_ID=$(curl -s "$RAPPMGR/rapps/rapp-gnb-test/instance/<instance-id>" | jq -r '.acm.acmInstanceId')
+curl -s "http://192.168.8.69:30969/onap/policy/clamp/acm/v2/compositions/$COMPOSITION_ID/instances/$ACM_INSTANCE_ID" | jq
+
+# 4. Verify Helm participant is running
+kubectl get pods -n onap | grep "clamp.*k8s"
+
+# 5. Check if chart exists in ChartMuseum
+curl -s http://chartmuseum.chartmuseum:8080/api/charts/rapp-gnb-test | jq
+
+# Common issues:
+# - Helm chart not uploaded to ChartMuseum
+# - ACM kubernetes participant not configured
+# - Namespace doesn't exist (should be 'nonrtric')
+# - Image pull errors
+```
+
+**Deploy stuck in "DEPLOYING" state:**
 ```bash
 # Check ACM deployment status
 curl -s "$RAPPMGR/rapps/rapp-gnb-test/instance/00000000-0000-0000-0000-000000000001" | jq '{state, reason, acm}'
