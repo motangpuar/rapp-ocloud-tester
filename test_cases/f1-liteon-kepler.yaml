@@ -1,6 +1,6 @@
 testId: f1-liteon-kepler-cpu-bandwidth
 testType: BANDWIDTH_SCALING
-description: "F1 split test - LiteON O-RU - Kepler - CU/DU"
+description: "F2 split test - LiteON O-RU - Kepler - CU/DU"
 target:
     oduUrn: urn:o-ran:gnb:kepler-liteon
     cellUrn: urn:o-ran:cell:kepler-liteon

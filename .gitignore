@@ -30,6 +30,7 @@ rapp.db
 
 # Test results and logs
 test_results/
+test_cases/
 logs/
 *.log
 radio_log_*.txt

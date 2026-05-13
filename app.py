@@ -16,6 +16,19 @@ from flask import Flask, jsonify, request
 import db
 from ue_client import UEClient
 
+# Import validation from test orchestrator
+try:
+    from test_orchestrator_rapp import (
+        TestCaseValidator,
+        validate_test_case,
+        validate_and_submit_test
+    )
+except ImportError:
+    # Fallback if test_orchestrator_rapp not available
+    TestCaseValidator = None
+    validate_test_case = None
+    validate_and_submit_test = None
+
 db.init_db()
 app = Flask(__name__)
 ue = UEClient()
@@ -25,6 +38,18 @@ RAPP_URL = os.getenv("RAPP_URL", "")
 TEST_CASES_DIR = "test_cases"
 RESULTS_DIR = Path("test_results")
 RESULTS_DIR.mkdir(exist_ok=True)
+
+
+# ========== HELPER FUNCTIONS ==========
+
+def extract_bearer_token(request):
+    """Extract GitHub token from Authorization header"""
+    auth_header = request.headers.get("Authorization", "")
+
+    if auth_header.startswith("Bearer "):
+        return auth_header.split("Bearer ")[1]
+
+    return None
 
 
 def save_execution_results(test_id, exec_id, param_set, data):
@@ -108,13 +133,21 @@ def terminate_gnb(instance_id):
         print(f"[ERROR] Termination failed: {e}")
 
 
-def deploy_via_nfo(config):
-    """Internal function to deploy via NFO"""
+def deploy_via_nfo(config, token=None):
+    """Internal function to deploy via NFO - injects token into repo URL"""
+    # Inject token into repo URL if provided
+    artifact_repo_url = config["artifact_repo_url"]
+    if token and artifact_repo_url and "github.com" in artifact_repo_url:
+        # Remove existing token if present
+        artifact_repo_url = artifact_repo_url.replace("https://", "").replace(".git", "")
+        # Inject new token
+        artifact_repo_url = f"https://oauth:{token}@github.com/{artifact_repo_url}.git"
+
     descriptor_payload = {
         "name": config["name"],
         "description": config.get("description", ""),
         "profile_type": config["profile_type"],
-        "artifact_repo_url": config["artifact_repo_url"],
+        "artifact_repo_url": artifact_repo_url,  # Now with injected token
         "artifact_name": config["artifact_name"],
         "artifact_repo_branch": config.get("artifact_repo_branch", "main"),
         "target_cluster": config["target_cluster"],
@@ -545,13 +578,13 @@ def build_helm_values(nf_config, param_set, image_config):
     """Build Helm values for a single NF deployment"""
     # Start with baseline resources
     baseline_resources = nf_config.get("baseline", {}).copy()
-    
+
     # Update baseline resources with parameter values if they exist
     if nf_config.get("parameters"):
         for key in nf_config["parameters"].keys():
             if key in param_set:
                 baseline_resources[key] = param_set[key]
-    
+
     helm_values = {
         "config": {},
         "resources": {
@@ -581,8 +614,8 @@ def build_helm_values(nf_config, param_set, image_config):
     return helm_values
 
 
-def execute_single_test(test_case, param_set, test_id):
-    """Execute single test run with multi-NF deployment"""
+def execute_single_test(test_case, param_set, test_id, token=None):
+    """Execute single test run with multi-NF deployment - token injected at deploy time"""
 
     start_time = time.time()
     nf_list = test_case.get("nf", [])
@@ -602,7 +635,7 @@ def execute_single_test(test_case, param_set, test_id):
             "name": f"test-{test_id}-{nf_config['artifactName']}-{int(time.time())}",
             "description": test_case.get("description", ""),
             "profile_type": "kubernetes",
-            "artifact_repo_url": nf_config["artifactRepoUrl"],
+            "artifact_repo_url": nf_config["artifactRepoUrl"],  # No token in test case
             "artifact_name": nf_config["artifactName"],
             "artifact_repo_branch": nf_config.get("branch", "main"),
             "target_cluster": target.get("cluster"),
@@ -610,7 +643,8 @@ def execute_single_test(test_case, param_set, test_id):
         }
 
         try:
-            deployment = deploy_via_nfo(nfo_config)
+            # Token injected here at deploy time, not in test case
+            deployment = deploy_via_nfo(nfo_config, token=token)
             deployments.append({
                 "nf_name": nf_config["artifactName"],
                 "deployment": deployment
@@ -853,6 +887,28 @@ def sideload_list(version=None):
     """List all registered sideloads"""
     return jsonify(db.get_all_sideloads())
 
+@app.route("/sideload/check", methods=["GET"])
+@app.route("/sideload/<version>/check", methods=["GET"])
+def sideload_check(version=None):
+    """Check Sideload States"""
+    sideload_lists = db.get_all_sideloads()
+    print(db.get_all_sideloads())
+    status = []
+    for sideload in sideload_lists:
+        sideload_url = f"http://{sideload['ip_address']}:{sideload['port']}"
+        print(sideload_url)
+        try:
+            resp = requests.get(f"{sideload_url}/health", timeout=10)
+            res_data = resp.json()
+        except Exception as e:
+            res_data = {"status":"FAIL"}
+
+        res_code = resp.status_code()
+        print(fresh_data)
+        status.append({sideload['ip_address']:{res_code,res_data}})
+
+    return status
+
 
 @app.route("/sideload/report/<instance_id>", methods=["GET"])
 @app.route("/sideload/<version>/report/<instance_id>", methods=["GET"])
@@ -880,6 +936,116 @@ def sideload_report(instance_id, version=None):
 
 
 # ========== TEST EXECUTION ==========
+
+@app.route("/tests/validate", methods=["POST"])
+@app.route("/tests/<version>/validate", methods=["POST"])
+def tests_validate(version=None):
+    """Validate test case before submission (no execution)"""
+    try:
+        test_data = request.json
+        if not test_data:
+            return jsonify({"error": "Empty request body"}), 400
+
+        if not validate_test_case:
+            return jsonify({
+                "error": "Validation service not available",
+                "detail": "test_orchestrator_rapp module not imported"
+            }), 503
+
+        token = extract_bearer_token(request)
+
+        # Validate test case
+        validation_result = validate_test_case(test_data, token=token)
+
+        # Return appropriate status code
+        status_code = 200 if validation_result["status"] == "VALID" else 400
+
+        return jsonify(validation_result), status_code
+
+    except Exception as e:
+        return jsonify({
+            "error": "Validation error",
+            "message": str(e)
+        }), 500
+
+
+@app.route("/tests/create", methods=["POST"])
+@app.route("/tests/<version>/create", methods=["POST"])
+def tests_create(version=None):
+    """Create test case from JSON - validates then submits"""
+    try:
+        test_data = request.json
+        if not test_data:
+            return jsonify({"error": "Empty request body"}), 400
+
+        if not validate_test_case:
+            return jsonify({
+                "error": "Test service not available",
+                "detail": "test_orchestrator_rapp module not imported"
+            }), 503
+
+        token = extract_bearer_token(request)
+
+        # Validate test case
+        validation_result = validate_test_case(test_data, token=token)
+
+        if validation_result["status"] != "VALID":
+            return jsonify({
+                "status": "VALIDATION_FAILED",
+                "testId": test_data.get("testId"),
+                "errors": validation_result.get("errors", []),
+                "checks": validation_result.get("checks", {})
+            }), 400
+
+        # Validation passed, save to YAML file
+        test_id = test_data["testId"]
+        safe_filename = "".join(c for c in test_id if c.isalnum() or c in "-_").lower()
+        filepath = os.path.join(TEST_CASES_DIR, f"{safe_filename}.yaml")
+
+        # Prevent overwrite
+        if os.path.exists(filepath):
+            return jsonify({
+                "error": f"Test ID '{test_id}' already exists",
+                "filepath": filepath
+            }), 409
+
+        # Create test cases directory if needed
+        os.makedirs(TEST_CASES_DIR, exist_ok=True)
+
+        # Write YAML file (preserve all dynamic parameters)
+        with open(filepath, 'w') as f:
+            yaml.dump(test_data, f, default_flow_style=False, sort_keys=False)
+
+        # Register in DB
+        target = test_data.get("target", {})
+        nf_list = test_data.get("nf", [])
+        all_params = {}
+        for nf in nf_list:
+            if "parameters" in nf:
+                all_params.update(nf["parameters"])
+
+        db.register_test_case(
+            test_data["testId"],
+            test_data["testType"],
+            filepath,
+            target.get("oduUrn"),
+            json.dumps(all_params),
+        )
+
+        return jsonify({
+            "status": "created",
+            "testId": test_id,
+            "filepath": filepath,
+            "message": f"Test case '{test_id}' created successfully. Use Authorization: Bearer <token> when running.",
+            "validation": validation_result
+        }), 201
+
+    except Exception as e:
+        return jsonify({
+            "error": "Failed to create test case",
+            "message": str(e)
+        }), 500
+
 
 @app.route("/tests/load", methods=["POST"])
 @app.route("/tests/<version>/load", methods=["POST"])
@@ -927,7 +1093,15 @@ def tests_list(version=None):
 @app.route("/tests/run/<test_id>", methods=["POST"])
 @app.route("/tests/<version>/run/<test_id>", methods=["POST"])
 def tests_run(test_id, version=None):
-    """Execute test case with multi-NF deployment"""
+    """Execute test case with multi-NF deployment - token from Authorization header"""
+    # Extract token from Authorization header
+    token = extract_bearer_token(request)
+    if not token:
+        return jsonify({
+            "error": "Missing Authorization header",
+            "message": "Use: Authorization: Bearer <github_token>"
+        }), 401
+
     row = db.get_test_case(test_id)
     if not row:
         return jsonify({"error": "Test not found"}), 404
@@ -946,7 +1120,7 @@ def tests_run(test_id, version=None):
     }
 
     for param_set in param_permutations:
-        result = execute_single_test(test_case, param_set, test_id)
+        result = execute_single_test(test_case, param_set, test_id, token=token)
 
         # Breathe Time between deployment
         time.sleep(3)
