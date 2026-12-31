@@ -15,3 +15,8 @@ Flask rApp that deploys gNB network functions through an O2 DMS (NFO) API, drive
 - Run: `source .env && python app.py` (port 5000)
 - Build CSAR: `make csar`
 - rApp Manager lifecycle: `make upload prime instantiate deploy`
+
+## Docs
+- `Readme.md` is the overview; topic docs live in `docs/` (deployment, api, test-cases, ue-control, sideload, troubleshooting, lab-environment, r1-validation).
+- Lab IPs and IDs belong in `docs/lab-environment.md` only; other docs use the shell variables defined there.
+- `docs/api.md` must list every route in `app.py`; Kong column follows `rapp-package/Files/Sme/serviceapis/api-set-1.json`.
