@@ -1,11 +1,12 @@
 # MEMORIES.md
 
 ## Current Status
-- 2026-12-31: branch `docs/split-readme` splits README into `docs/` (uncommitted).
+- 2026-12-31: branch `refactor/project-layout` moves the repo to the AI-NOC layout (uncommitted). Index holds the layout change; working tree adds `ruff format` on top, for two commits.
 
 ## Active State
-- New: `docs/{api,deployment,test-cases,ue-control,sideload,troubleshooting,lab-environment,r1-validation}.md`.
-- Removed: `QUICKSTART.md`; old docs moved with `git mv`.
+- `src/rapp_tester/`, `test/`, `scripts/`, `deploy/{chart,rapp-package}/`, `pyproject.toml`, `uv.lock`, `Containerfile`, `.env.example`.
+- Removed: `requirments.txt`, `migrate_db.sql`; untracked `.env`, `logs/` (local copies kept).
+- Verified: `make check` (13 tests), `make csar` (19 files), podman build and run (`/health`, `/tests/load` = 12, uid 1000).
 
 ## Known Blockers
 - Public GitHub repo tracks `.env` and `chart/values.yaml` with InfluxDB token and SSH password (in history since 13afb20).
@@ -18,12 +19,16 @@
 - `/tests/create`, `/tests/validate`, `/sideload/check`, `/dme/*` are not in the SME file, so Kong does not route them.
 - `test_orchestrator_rapp.py:114` redefines `ValidationError`, so jsonschema errors escape the `except` and return 500 (only when jsonschema is installed; it is not in requirments.txt, so the image skips the schema check).
 
+- Container does not exit on SIGTERM (Python as PID 1, Flask dev server); pod stop waits the grace period.
+- `jsonschema` and `influxdb-client` are not runtime dependencies; schema check is skipped, influx optional extra.
+
 ## Next Steps
 1. Rotate InfluxDB token and SSH password; untrack `.env`; move chart secrets to a Secret.
 2. Commit and merge `fix/schema-sideload-debug` with `--no-ff` once approved.
 3. Align `test_orchestrator_rapp.py` with `/tests/run` (Bearer header, response shape, timeout) and remove `/teiv/odus` calls or add the route.
 
 ## Chronological History
+- 2026-12-31: restructured to src/ layout with uv, ruff, pytest, Containerfile, deploy/.
 - 2026-12-31: README split into docs/; every route, Make target and file reference checked against the code.
 - 2026-12-31: schema in `init_db` with ALTER for old DBs; `/sideload/check` returns JSON; `FLASK_DEBUG` gates debug.
 - 2026-12-31: reviewed repo; reproduced schema failures in a scratch DB.
