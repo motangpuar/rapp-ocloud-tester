@@ -891,23 +891,29 @@ def sideload_list(version=None):
 @app.route("/sideload/<version>/check", methods=["GET"])
 def sideload_check(version=None):
     """Check Sideload States"""
-    sideload_lists = db.get_all_sideloads()
-    print(db.get_all_sideloads())
     status = []
-    for sideload in sideload_lists:
+    for sideload in db.get_all_sideloads():
         sideload_url = f"http://{sideload['ip_address']}:{sideload['port']}"
-        print(sideload_url)
         try:
             resp = requests.get(f"{sideload_url}/health", timeout=10)
-            res_data = resp.json()
-        except Exception as e:
-            res_data = {"status":"FAIL"}
+            res_code = resp.status_code
+            try:
+                res_data = resp.json()
+            except ValueError:
+                res_data = {"raw": resp.text[:200]}
+        except requests.RequestException as e:
+            res_code = None
+            res_data = {"status": "FAIL", "error": str(e)}
 
-        res_code = resp.status_code()
-        print(fresh_data)
-        status.append({sideload['ip_address']:{res_code,res_data}})
+        status.append({
+            "instance_id": sideload.get("instance_id"),
+            "node_name": sideload.get("node_name"),
+            "endpoint": sideload_url,
+            "http_status": res_code,
+            "health": res_data,
+        })
 
-    return status
+    return jsonify(status)
 
 
 @app.route("/sideload/report/<instance_id>", methods=["GET"])
@@ -1399,4 +1405,6 @@ def dme_info():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    # Werkzeug debugger allows code execution; enable only with FLASK_DEBUG=1
+    debug = os.getenv("FLASK_DEBUG", "0") == "1"
+    app.run(host="0.0.0.0", port=5000, debug=debug)

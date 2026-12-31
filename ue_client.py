@@ -4,6 +4,7 @@ import paramiko
 import os
 import re
 import json
+import subprocess
 import time
 
 class UEClient:
