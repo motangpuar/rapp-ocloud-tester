@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS test_results (
     avg_rsrq_db REAL,
     avg_sinr_db REAL,
     avg_cpu_percent REAL,
+    cpu_breakdown_json TEXT,
     passed INTEGER,
     FOREIGN KEY(test_execution_id) REFERENCES test_executions(id)
 );
