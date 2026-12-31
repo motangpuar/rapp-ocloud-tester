@@ -39,10 +39,14 @@ def test_build_helm_values_applies_parameters():
 
 def test_compute_averages():
     runs = [
-        {"iperf": {"throughput_mbps": 100, "jitter_ms": 1, "lost_percent": 0},
-         "ue_status": {"signal": {"rsrp": -80, "rsrq": -10, "sinr": 20}}},
-        {"iperf": {"throughput_mbps": 200, "jitter_ms": 3, "lost_percent": 2},
-         "ue_status": {"signal": {"rsrp": -90, "rsrq": -12, "sinr": 10}}},
+        {
+            "iperf": {"throughput_mbps": 100, "jitter_ms": 1, "lost_percent": 0},
+            "ue_status": {"signal": {"rsrp": -80, "rsrq": -10, "sinr": 20}},
+        },
+        {
+            "iperf": {"throughput_mbps": 200, "jitter_ms": 3, "lost_percent": 2},
+            "ue_status": {"signal": {"rsrp": -90, "rsrq": -12, "sinr": 10}},
+        },
     ]
     avg = rapp.compute_averages(runs)
     assert avg["avg_throughput_mbps"] == 150
@@ -64,7 +68,8 @@ def test_run_requires_token(client):
 
 def test_sideload_check_reports_unreachable(client, monkeypatch):
     monkeypatch.setattr(
-        rapp.db, "get_all_sideloads",
+        rapp.db,
+        "get_all_sideloads",
         lambda: [{"instance_id": "x", "node_name": "n", "ip_address": "127.0.0.1", "port": 1}],
     )
     body = client.get("/sideload/check").get_json()

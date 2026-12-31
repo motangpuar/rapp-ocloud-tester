@@ -12,17 +12,10 @@ class SideloadClient:
 
     def _kubectl_exec(self, cmd, timeout=30):
         """Execute command in sideload pod"""
-        full_cmd = [
-            'kubectl', 'exec', '-n', self.namespace, self.pod_name,
-            '--', 'sh', '-c', cmd
-        ]
+        full_cmd = ["kubectl", "exec", "-n", self.namespace, self.pod_name, "--", "sh", "-c", cmd]
         try:
             result = subprocess.run(
-                full_cmd,
-                capture_output=True,
-                timeout=timeout,
-                text=True,
-                check=False
+                full_cmd, capture_output=True, timeout=timeout, text=True, check=False
             )
             return result.stdout.strip(), result.returncode
         except subprocess.TimeoutExpired:
@@ -48,25 +41,23 @@ class SideloadClient:
         out, code = self._kubectl_exec(cmd)
         if code != 0:
             return None
-        return out.replace('Current active profile:', '').strip()
+        return out.replace("Current active profile:", "").strip()
 
     def check_irq_affinity(self, irq_pattern=""):
         """Check IRQ affinity for network interfaces"""
         grep_filter = f"| grep '{irq_pattern}'" if irq_pattern else ""
-        cmd = self._nsenter_cmd(
-            f"bash -c 'grep -H . /proc/irq/*/smp_affinity_list {grep_filter}'"
-        )
+        cmd = self._nsenter_cmd(f"bash -c 'grep -H . /proc/irq/*/smp_affinity_list {grep_filter}'")
         out, code = self._kubectl_exec(cmd, timeout=10)
         if code != 0 or not out:
             return {}
 
         affinities = {}
-        for line in out.split('\n'):
-            if ':' not in line:
+        for line in out.split("\n"):
+            if ":" not in line:
                 continue
             try:
-                irq_path, cpus = line.split(':', 1)
-                irq_num = irq_path.split('/')[3]
+                irq_path, cpus = line.split(":", 1)
+                irq_num = irq_path.split("/")[3]
                 affinities[irq_num] = cpus.strip()
             except (IndexError, ValueError):
                 continue
@@ -90,28 +81,27 @@ class SideloadClient:
 
         cpu_arg = f"-C {cpu_filter}" if cpu_filter else "-a"
         cmd = self._nsenter_cmd(
-            f"perf record -F {frequency} {cpu_arg} -g -o {perf_file} "
-            f"sleep {duration} &"
+            f"perf record -F {frequency} {cpu_arg} -g -o {perf_file} sleep {duration} &"
         )
 
         out, code = self._kubectl_exec(cmd, timeout=2)
 
         return {
-            'timestamp': timestamp,
-            'perf_file': perf_file,
-            'duration': duration,
-            'status': 'triggered' if code == 0 else 'failed'
+            "timestamp": timestamp,
+            "perf_file": perf_file,
+            "duration": duration,
+            "status": "triggered" if code == 0 else "failed",
         }
 
     def check_perf_completion(self, perf_file):
         """Check if perf record completed"""
         cmd = self._nsenter_cmd(f"test -f {perf_file} && echo 'exists'")
         out, code = self._kubectl_exec(cmd, timeout=5)
-        return code == 0 and out == 'exists'
+        return code == 0 and out == "exists"
 
     def generate_flamegraph(self, perf_file):
         """Generate flamegraph from perf data"""
-        svg_file = perf_file.replace('.data', '.svg')
+        svg_file = perf_file.replace(".data", ".svg")
 
         cmd = self._nsenter_cmd(
             f"bash -c 'perf script -i {perf_file} | "
@@ -125,10 +115,10 @@ class SideloadClient:
     def get_worker_rt_status(self):
         """Complete RT validation"""
         return {
-            'isolated_cpus': self.check_cpu_isolation(),
-            'tuned_profile': self.check_tuned_profile(),
-            'rt_throttling_us': self.get_rt_throttling(),
-            'irq_affinity': self.check_irq_affinity()
+            "isolated_cpus": self.check_cpu_isolation(),
+            "tuned_profile": self.check_tuned_profile(),
+            "rt_throttling_us": self.get_rt_throttling(),
+            "irq_affinity": self.check_irq_affinity(),
         }
 
     def get_network_irqs(self, interface_pattern="ens"):
@@ -141,10 +131,10 @@ class SideloadClient:
             return []
 
         irqs = []
-        for line in out.split('\n'):
-            if '/proc/irq/' in line:
+        for line in out.split("\n"):
+            if "/proc/irq/" in line:
                 try:
-                    irq_num = line.split('/proc/irq/')[1].split('/')[0]
+                    irq_num = line.split("/proc/irq/")[1].split("/")[0]
                     irqs.append(irq_num)
                 except IndexError:
                     continue

@@ -25,7 +25,9 @@ def test_init_db_is_idempotent(fresh_db):
 def test_init_db_adds_missing_column(tmp_path, monkeypatch):
     path = tmp_path / "old.db"
     with sqlite3.connect(path) as conn:
-        conn.execute("CREATE TABLE test_results (id INTEGER PRIMARY KEY, test_execution_id INTEGER)")
+        conn.execute(
+            "CREATE TABLE test_results (id INTEGER PRIMARY KEY, test_execution_id INTEGER)"
+        )
     monkeypatch.setattr(db, "DB_PATH", str(path))
     db.init_db()
     with sqlite3.connect(path) as conn:
