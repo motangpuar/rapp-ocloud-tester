@@ -18,26 +18,31 @@ Each line is one connection: source, protocol and purpose, target.
 
 ## Components
 
-| File | Role |
+| Path | Role |
 |---|---|
-| `app.py` | Flask API, test runner, result files |
-| `db.py` | SQLite schema and queries (`rapp.db`) |
-| `ue_client.py` | Phone control over SSH and adb |
-| `test_orchestrator_rapp.py` | Test case validation (schema, NFO cluster, GitHub branch) and a CLI client |
-| `test_cases/` | Test case YAML files |
-| `chart/` | Helm chart |
-| `rapp-package/` | CSAR content: ASD, ACM composition and instance, SME definitions |
-| `influx_writer.py`, `teiv_client.py`, `sideload_client.py` | Not imported by `app.py` at the moment |
+| `src/rapp_tester/app.py` | Flask API, test runner, result files; entry point `rapp-tester` |
+| `src/rapp_tester/db.py` | SQLite schema and queries (`rapp.db`) |
+| `src/rapp_tester/ue_client.py` | Phone control over SSH and adb |
+| `src/rapp_tester/orchestrator.py` | Test case validation (schema, NFO cluster, GitHub branch) and a CLI client |
+| `src/rapp_tester/{influx_writer,teiv_client,sideload_client}.py` | Not imported by `app.py` at the moment |
+| `test/` | pytest suite; needs no lab hardware |
+| `test_cases/` | Test case YAML files; the API reads and writes this directory |
+| `scripts/` | `test_case_examples.sh`, curl calls against a running rApp |
+| `deploy/chart/` | Helm chart |
+| `deploy/rapp-package/` | CSAR content: ASD, ACM composition and instance, SME definitions |
+| `Containerfile` | Image build with uv, Python 3.12 |
 
 ## Quick start
 
 On a workstation:
 
 ```bash
-pip install -r requirments.txt
-set -a; . ./.env; set +a          # NFO_BASE_URL, RAPP_URL, ADB_MACHINE_SSH_*
-python app.py
+make sync                          # uv sync: .venv with runtime and dev dependencies
+cp .env.example .env               # fill in NFO_BASE_URL, RAPP_URL, ADB_MACHINE_SSH_*
+set -a; . ./.env; set +a
+make run                           # rapp-tester on :5000
 curl http://localhost:5000/health
+make check                         # ruff and pytest
 ```
 
 On the cluster, through the rApp Manager:
@@ -76,4 +81,4 @@ curl http://localhost:5000/tests/results | jq
 - One phone, with its serial fixed in `ue_client.py`. Concurrent UE requests share one SSH connection.
 - Sideload metrics are collected before iperf starts, not during it, and CPU averages are not computed. See [docs/sideload.md](docs/sideload.md#calls-during-a-run).
 - `rapp.db` is outside the chart's PVC, so the test registry resets when the pod restarts.
-- No automated tests.
+- Tests cover the database and the pure helpers in `app.py`, not the NFO, UE or sideload paths.

@@ -12,7 +12,7 @@ kubectl get svc -n onap policy-clamp-runtime-acm-ext           # ACM runs in ona
 kubectl -n nonrtric logs rappmanager-0 --tail=50
 ```
 
-Causes seen: ACM not reachable from the rApp Manager, invalid TOSCA in `rapp-package/Files/Acm/definition/compositions.json`, ACM Kubernetes participant down.
+Causes seen: ACM not reachable from the rApp Manager, invalid TOSCA in `deploy/rapp-package/Files/Acm/definition/compositions.json`, ACM Kubernetes participant down.
 
 ### DEPLOY fails or stays in DEPLOYING
 
@@ -59,7 +59,7 @@ curl -s "$KONG_ADMIN/services" | jq '.data[] | select(.name | contains("gnb-test
 curl -s "$KONG_ADMIN/routes"   | jq '.data[] | select(.name | contains("gnb-test-api")) | {name, paths}'
 ```
 
-- No routes: SME registration failed. The list should hold 22 routes, one per URI in `rapp-package/Files/Sme/serviceapis/api-set-1.json`.
+- No routes: SME registration failed. The list should hold 22 routes, one per URI in `deploy/rapp-package/Files/Sme/serviceapis/api-set-1.json`.
 - `{"message": "no Route matched with those values"}`: the path is not registered. Use the versioned form (`/tests/1.0.0/list`), and check that the route is in the SME file; `/tests/create`, `/tests/validate`, `/sideload/check` and `/dme/*` are not.
 - 404 from the app through Kong: an old image without versioned routes. Check `kubectl -n nonrtric get pod -l app=rapp-gnb-test -o jsonpath='{.items[0].spec.containers[0].image}'`.
 - `KONG_BASE` stopped working after a redeploy: the hash in the path changed. Read it again from `/routes`.

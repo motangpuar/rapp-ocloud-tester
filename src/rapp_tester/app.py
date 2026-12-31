@@ -13,18 +13,18 @@ import requests
 import yaml
 from flask import Flask, jsonify, request
 
-import db
-from ue_client import UEClient
+from rapp_tester import db
+from rapp_tester.ue_client import UEClient
 
 # Import validation from test orchestrator
 try:
-    from test_orchestrator_rapp import (
+    from rapp_tester.orchestrator import (
         TestCaseValidator,
+        validate_and_submit_test,
         validate_test_case,
-        validate_and_submit_test
     )
 except ImportError:
-    # Fallback if test_orchestrator_rapp not available
+    # Fallback if rapp_tester.orchestrator not available
     TestCaseValidator = None
     validate_test_case = None
     validate_and_submit_test = None
@@ -42,6 +42,7 @@ RESULTS_DIR.mkdir(exist_ok=True)
 
 # ========== HELPER FUNCTIONS ==========
 
+
 def extract_bearer_token(request):
     """Extract GitHub token from Authorization header"""
     auth_header = request.headers.get("Authorization", "")
@@ -57,7 +58,7 @@ def save_execution_results(test_id, exec_id, param_set, data):
     param_suffix = "_".join([f"{k}_{v}" for k, v in sorted(param_set.items())])
     filepath = RESULTS_DIR / f"exec_{exec_id}_{test_id}_{param_suffix}_{int(time.time())}.json"
 
-    with open(filepath, 'w') as f:
+    with open(filepath, "w") as f:
         json.dump(data, f, indent=2)
 
     return str(filepath)
@@ -70,7 +71,7 @@ def check_ue_status():
         if resp.status_code == 200:
             s = resp.json()
             return s.get("attached", False) and s.get("data_ip") is not None, s
-    except:
+    except Exception:
         pass
     return False, None
 
@@ -85,12 +86,7 @@ def run_iperf_test(bandwidth_mbps=50, duration=10):
 
         summary = result["end"]["sum"]
 
-        timeseries = {
-            "timestamps": [],
-            "throughput_mbps": [],
-            "jitter_ms": [],
-            "lost_percent": []
-        }
+        timeseries = {"timestamps": [], "throughput_mbps": [], "jitter_ms": [], "lost_percent": []}
 
         if "intervals" in result:
             for interval in result["intervals"]:
@@ -105,7 +101,7 @@ def run_iperf_test(bandwidth_mbps=50, duration=10):
             "throughput_mbps": summary.get("bits_per_second", 0) / 1_000_000,
             "jitter_ms": summary.get("jitter_ms", 0),
             "lost_percent": summary.get("lost_percent", 0),
-            "timeseries": timeseries
+            "timeseries": timeseries,
         }
 
     except Exception as e:
@@ -120,7 +116,7 @@ def toggle_airplane_mode():
         time.sleep(2)
         requests.post(f"{RAPP_URL}/ue/airplane/off", timeout=10)
         time.sleep(5)
-    except:
+    except Exception:
         pass
 
 
@@ -212,7 +208,9 @@ def generate_permutations(nf_list):
     return permutations
 
 
-def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, param_set, ptp_interface=None):
+def fetch_sideload_metrics(
+    sideload_url, duration, test_id, exec_id, run_idx, param_set, ptp_interface=None
+):
     """Fetch all metrics from sideload and save raw dumps"""
 
     param_suffix = "_".join([f"{k}_{v}" for k, v in sorted(param_set.items())])
@@ -243,7 +241,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["cpu_thread"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_cpu_thread.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["cpu_thread"]["raw_file"] = str(raw_file)
             else:
@@ -265,7 +263,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["cpu_core"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_cpu_core.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["cpu_core"]["raw_file"] = str(raw_file)
             else:
@@ -287,7 +285,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["memory"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_memory.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["memory"]["raw_file"] = str(raw_file)
             else:
@@ -309,7 +307,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["disk"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_disk.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["disk"]["raw_file"] = str(raw_file)
             else:
@@ -331,7 +329,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["hugepages"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_hugepages.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["hugepages"]["raw_file"] = str(raw_file)
             else:
@@ -353,7 +351,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["power"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_power.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["power"]["raw_file"] = str(raw_file)
             else:
@@ -375,7 +373,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["network"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_network.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["network"]["raw_file"] = str(raw_file)
             else:
@@ -400,7 +398,7 @@ def fetch_sideload_metrics(sideload_url, duration, test_id, exec_id, run_idx, pa
                 results["ptp"]["status"] = "SUCCESS"
 
                 raw_file = metrics_dir / f"run_{run_idx}_ptp.json"
-                with open(raw_file, 'w') as f:
+                with open(raw_file, "w") as f:
                     json.dump(data, f, indent=2)
                 results["ptp"]["raw_file"] = str(raw_file)
             else:
@@ -486,7 +484,13 @@ def collect_test_runs(test_case, param_set, exec_id, test_id):
 
         if sideload_url:
             monitoring_results, monitoring_summary = fetch_sideload_metrics(
-                sideload_url, monitor_duration, test_id, exec_id, run_idx, param_set, ptp_interface=ptp_interface
+                sideload_url,
+                monitor_duration,
+                test_id,
+                exec_id,
+                run_idx,
+                param_set,
+                ptp_interface=ptp_interface,
             )
 
         bandwidth_mbps = param_set.get("iperf_bandwidth_mbps", 50)
@@ -496,14 +500,16 @@ def collect_test_runs(test_case, param_set, exec_id, test_id):
             print("[WARN] iperf failed")
             continue
 
-        runs.append({
-            "run_id": run_idx,
-            "timestamp": datetime.utcnow().isoformat(),
-            "ue_status": ue_status,
-            "iperf": iperf_result,
-            "monitoring": monitoring_results,
-            "monitoring_summary": monitoring_summary,
-        })
+        runs.append(
+            {
+                "run_id": run_idx,
+                "timestamp": datetime.utcnow().isoformat(),
+                "ue_status": ue_status,
+                "iperf": iperf_result,
+                "monitoring": monitoring_results,
+                "monitoring_summary": monitoring_summary,
+            }
+        )
 
         time.sleep(3)
 
@@ -600,7 +606,7 @@ def build_helm_values(nf_config, param_set, image_config):
     if image_source:
         helm_values["nfimage"] = {
             "repository": image_source.get("repository", ""),
-            "version": image_source.get("version", "latest")
+            "version": image_source.get("version", "latest"),
         }
 
     if nf_config.get("extra"):
@@ -645,10 +651,7 @@ def execute_single_test(test_case, param_set, test_id, token=None):
         try:
             # Token injected here at deploy time, not in test case
             deployment = deploy_via_nfo(nfo_config, token=token)
-            deployments.append({
-                "nf_name": nf_config["artifactName"],
-                "deployment": deployment
-            })
+            deployments.append({"nf_name": nf_config["artifactName"], "deployment": deployment})
             instance_ids.append(deployment["instance_id"])
             print(f"[SUCCESS] Deployed {nf_config['artifactName']}: {deployment['instance_id']}")
         except Exception as e:
@@ -661,7 +664,7 @@ def execute_single_test(test_case, param_set, test_id, token=None):
                 "status": "deployment_failed",
                 "execution_id": None,
                 "execution_time": 0,
-                "partial_deployments": deployments
+                "partial_deployments": deployments,
             }
 
     primary_instance_id = instance_ids[0] if instance_ids else None
@@ -713,12 +716,12 @@ def execute_single_test(test_case, param_set, test_id, token=None):
         "deployments": deployments,
         "timestamp": datetime.utcnow().isoformat(),
         "execution_time": round(execution_time, 2),
-        "raw_data": run_results
+        "raw_data": run_results,
     }
 
     filepath = save_execution_results(test_id, exec_id, param_set, execution_data)
 
-    print(f"[DEBUG] 30s between test")
+    print("[DEBUG] 30s between test")
     time.sleep(30)
 
     return {
@@ -728,11 +731,12 @@ def execute_single_test(test_case, param_set, test_id, token=None):
         "deployments": deployments,
         "results_file": filepath,
         "execution_time": round(execution_time, 2),
-        "raw_data": run_results
+        "raw_data": run_results,
     }
 
 
 # ========== NFO ENDPOINTS ==========
+
 
 @app.route("/nfo/deploy", methods=["POST"])
 @app.route("/nfo/<version>/deploy", methods=["POST"])
@@ -754,24 +758,27 @@ def nfo_status(instance_id, version=None):
 
 # ========== UE ENDPOINTS ==========
 
+
 @app.route("/ue/status", methods=["GET"])
 @app.route("/ue/<version>/status", methods=["GET"])
 def ue_status(version=None):
     try:
-        return jsonify({
-            "attached": ue.is_attached(),
-            "data_ip": ue.get_data_ip(),
-            "nr_state": ue.get_nr_state(),
-            "data_registration": ue.get_data_reg_state(),
-            "network_type": ue.get_network_type(),
-            "airplane_mode": ue.is_airplane_mode(),
-            "signal": ue.get_signal(),
-            "signal_level": ue.get_signal_level(),
-            "cell": ue.get_cell_info(),
-            "device": ue.get_device_info(),
-            "android": ue.get_android_version(),
-            "modem_baseband": ue.get_modem_baseband(),
-        })
+        return jsonify(
+            {
+                "attached": ue.is_attached(),
+                "data_ip": ue.get_data_ip(),
+                "nr_state": ue.get_nr_state(),
+                "data_registration": ue.get_data_reg_state(),
+                "network_type": ue.get_network_type(),
+                "airplane_mode": ue.is_airplane_mode(),
+                "signal": ue.get_signal(),
+                "signal_level": ue.get_signal_level(),
+                "cell": ue.get_cell_info(),
+                "device": ue.get_device_info(),
+                "android": ue.get_android_version(),
+                "modem_baseband": ue.get_modem_baseband(),
+            }
+        )
     finally:
         ue.close()
 
@@ -782,33 +789,31 @@ def ue_iperf(version=None):
     try:
         data = request.json or {}
         result = ue.run_iperf(
-            bitrate=data.get("bitrate", 10),
-            duration=data.get("duration", 20),
-            target='10.45.100.1'
+            bitrate=data.get("bitrate", 10), duration=data.get("duration", 20), target="10.45.100.1"
         )
         return jsonify(result)
     finally:
         ue.close()
 
 
-@app.route('/ue/airplane/on', methods=['POST'])
-@app.route('/ue/<version>/airplane/on', methods=['POST'])
+@app.route("/ue/airplane/on", methods=["POST"])
+@app.route("/ue/<version>/airplane/on", methods=["POST"])
 def ue_airplane_on(version=None):
     """Enable airplane mode"""
     try:
         success = ue.enable_airplane_mode()
-        return jsonify({'success': success, 'airplane_mode': True})
+        return jsonify({"success": success, "airplane_mode": True})
     finally:
         ue.close()
 
 
-@app.route('/ue/airplane/off', methods=['POST'])
-@app.route('/ue/<version>/airplane/off', methods=['POST'])
+@app.route("/ue/airplane/off", methods=["POST"])
+@app.route("/ue/<version>/airplane/off", methods=["POST"])
 def ue_airplane_off(version=None):
     """Disable airplane mode"""
     try:
         success = ue.disable_airplane_mode()
-        return jsonify({'success': success, 'airplane_mode': False})
+        return jsonify({"success": success, "airplane_mode": False})
     finally:
         ue.close()
 
@@ -826,6 +831,7 @@ def ue_airplane_toggle(version=None):
 
 
 # ========== SIDELOAD ENDPOINTS ==========
+
 
 @app.route("/sideload/register", methods=["POST"])
 @app.route("/sideload/<version>/register", methods=["POST"])
@@ -851,7 +857,7 @@ def sideload_register(version=None):
                     first_working = ip
             else:
                 validated_ips.append({"ip": ip, "reachable": False})
-        except:
+        except Exception:
             validated_ips.append({"ip": ip, "reachable": False})
 
     if not first_working:
@@ -871,14 +877,16 @@ def sideload_register(version=None):
 
     print(f"[INFO] Sideload registered: {final_id} on {node_name}")
 
-    return jsonify({
-        "registered": True,
-        "instance_id": final_id,
-        "node_name": node_name,
-        "validated_ip": first_working,
-        "all_ips": validated_ips,
-        "endpoint": f"http://{first_working}:{port}",
-    })
+    return jsonify(
+        {
+            "registered": True,
+            "instance_id": final_id,
+            "node_name": node_name,
+            "validated_ip": first_working,
+            "all_ips": validated_ips,
+            "endpoint": f"http://{first_working}:{port}",
+        }
+    )
 
 
 @app.route("/sideload/list", methods=["GET"])
@@ -886,6 +894,7 @@ def sideload_register(version=None):
 def sideload_list(version=None):
     """List all registered sideloads"""
     return jsonify(db.get_all_sideloads())
+
 
 @app.route("/sideload/check", methods=["GET"])
 @app.route("/sideload/<version>/check", methods=["GET"])
@@ -905,13 +914,15 @@ def sideload_check(version=None):
             res_code = None
             res_data = {"status": "FAIL", "error": str(e)}
 
-        status.append({
-            "instance_id": sideload.get("instance_id"),
-            "node_name": sideload.get("node_name"),
-            "endpoint": sideload_url,
-            "http_status": res_code,
-            "health": res_data,
-        })
+        status.append(
+            {
+                "instance_id": sideload.get("instance_id"),
+                "node_name": sideload.get("node_name"),
+                "endpoint": sideload_url,
+                "http_status": res_code,
+                "health": res_data,
+            }
+        )
 
     return jsonify(status)
 
@@ -930,10 +941,7 @@ def sideload_report(instance_id, version=None):
         resp = requests.get(f"{sideload_url}/report", timeout=10)
         fresh_data = resp.json()
 
-        db.record_sideload_rt_report(
-            instance_id=instance_id,
-            rt_config=fresh_data["rt_config"]
-        )
+        db.record_sideload_rt_report(instance_id=instance_id, rt_config=fresh_data["rt_config"])
 
         return jsonify(fresh_data)
 
@@ -942,6 +950,7 @@ def sideload_report(instance_id, version=None):
 
 
 # ========== TEST EXECUTION ==========
+
 
 @app.route("/tests/validate", methods=["POST"])
 @app.route("/tests/<version>/validate", methods=["POST"])
@@ -953,10 +962,12 @@ def tests_validate(version=None):
             return jsonify({"error": "Empty request body"}), 400
 
         if not validate_test_case:
-            return jsonify({
-                "error": "Validation service not available",
-                "detail": "test_orchestrator_rapp module not imported"
-            }), 503
+            return jsonify(
+                {
+                    "error": "Validation service not available",
+                    "detail": "rapp_tester.orchestrator module not imported",
+                }
+            ), 503
 
         token = extract_bearer_token(request)
 
@@ -969,10 +980,7 @@ def tests_validate(version=None):
         return jsonify(validation_result), status_code
 
     except Exception as e:
-        return jsonify({
-            "error": "Validation error",
-            "message": str(e)
-        }), 500
+        return jsonify({"error": "Validation error", "message": str(e)}), 500
 
 
 @app.route("/tests/create", methods=["POST"])
@@ -985,10 +993,12 @@ def tests_create(version=None):
             return jsonify({"error": "Empty request body"}), 400
 
         if not validate_test_case:
-            return jsonify({
-                "error": "Test service not available",
-                "detail": "test_orchestrator_rapp module not imported"
-            }), 503
+            return jsonify(
+                {
+                    "error": "Test service not available",
+                    "detail": "rapp_tester.orchestrator module not imported",
+                }
+            ), 503
 
         token = extract_bearer_token(request)
 
@@ -996,12 +1006,14 @@ def tests_create(version=None):
         validation_result = validate_test_case(test_data, token=token)
 
         if validation_result["status"] != "VALID":
-            return jsonify({
-                "status": "VALIDATION_FAILED",
-                "testId": test_data.get("testId"),
-                "errors": validation_result.get("errors", []),
-                "checks": validation_result.get("checks", {})
-            }), 400
+            return jsonify(
+                {
+                    "status": "VALIDATION_FAILED",
+                    "testId": test_data.get("testId"),
+                    "errors": validation_result.get("errors", []),
+                    "checks": validation_result.get("checks", {}),
+                }
+            ), 400
 
         # Validation passed, save to YAML file
         test_id = test_data["testId"]
@@ -1010,16 +1022,15 @@ def tests_create(version=None):
 
         # Prevent overwrite
         if os.path.exists(filepath):
-            return jsonify({
-                "error": f"Test ID '{test_id}' already exists",
-                "filepath": filepath
-            }), 409
+            return jsonify(
+                {"error": f"Test ID '{test_id}' already exists", "filepath": filepath}
+            ), 409
 
         # Create test cases directory if needed
         os.makedirs(TEST_CASES_DIR, exist_ok=True)
 
         # Write YAML file (preserve all dynamic parameters)
-        with open(filepath, 'w') as f:
+        with open(filepath, "w") as f:
             yaml.dump(test_data, f, default_flow_style=False, sort_keys=False)
 
         # Register in DB
@@ -1038,19 +1049,18 @@ def tests_create(version=None):
             json.dumps(all_params),
         )
 
-        return jsonify({
-            "status": "created",
-            "testId": test_id,
-            "filepath": filepath,
-            "message": f"Test case '{test_id}' created successfully. Use Authorization: Bearer <token> when running.",
-            "validation": validation_result
-        }), 201
+        return jsonify(
+            {
+                "status": "created",
+                "testId": test_id,
+                "filepath": filepath,
+                "message": f"Test case '{test_id}' created successfully. Use Authorization: Bearer <token> when running.",
+                "validation": validation_result,
+            }
+        ), 201
 
     except Exception as e:
-        return jsonify({
-            "error": "Failed to create test case",
-            "message": str(e)
-        }), 500
+        return jsonify({"error": "Failed to create test case", "message": str(e)}), 500
 
 
 @app.route("/tests/load", methods=["POST"])
@@ -1091,9 +1101,7 @@ def tests_load(version=None):
 def tests_list(version=None):
     """List all test cases"""
     rows = db.list_test_cases()
-    return jsonify({
-        "tests": [{"testId": r[0], "testType": r[1], "targetOdu": r[2]} for r in rows]
-    })
+    return jsonify({"tests": [{"testId": r[0], "testType": r[1], "targetOdu": r[2]} for r in rows]})
 
 
 @app.route("/tests/run/<test_id>", methods=["POST"])
@@ -1103,10 +1111,12 @@ def tests_run(test_id, version=None):
     # Extract token from Authorization header
     token = extract_bearer_token(request)
     if not token:
-        return jsonify({
-            "error": "Missing Authorization header",
-            "message": "Use: Authorization: Bearer <github_token>"
-        }), 401
+        return jsonify(
+            {
+                "error": "Missing Authorization header",
+                "message": "Use: Authorization: Bearer <github_token>",
+            }
+        ), 401
 
     row = db.get_test_case(test_id)
     if not row:
@@ -1122,7 +1132,7 @@ def tests_run(test_id, version=None):
         "test_id": test_id,
         "timestamp": datetime.utcnow().isoformat(),
         "total_permutations": len(param_permutations),
-        "permutations": []
+        "permutations": [],
     }
 
     for param_set in param_permutations:
@@ -1131,19 +1141,18 @@ def tests_run(test_id, version=None):
         # Breathe Time between deployment
         time.sleep(3)
 
-        results_summary["permutations"].append({
-            "parameters": result.get("parameters", param_set),
-            "status": result.get("status", "unknown"),
-            "execution_id": result.get("execution_id"),
-            "execution_time": result.get("execution_time", 0),
-            "results_file": result.get("results_file"),
-            "error": result.get("error")
-        })
+        results_summary["permutations"].append(
+            {
+                "parameters": result.get("parameters", param_set),
+                "status": result.get("status", "unknown"),
+                "execution_id": result.get("execution_id"),
+                "execution_time": result.get("execution_time", 0),
+                "results_file": result.get("results_file"),
+                "error": result.get("error"),
+            }
+        )
 
-    return jsonify({
-        "status": "OK",
-        "summary": results_summary
-    })
+    return jsonify({"status": "OK", "summary": results_summary})
 
 
 @app.route("/tests/results", methods=["GET"])
@@ -1154,7 +1163,8 @@ def tests_results(version=None):
 
     with db.get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT
                 te.id, te.test_id, te.timestamp, te.oru_vendor, te.status,
                 tr.successful_runs, tr.avg_throughput_mbps, tr.avg_jitter_ms,
@@ -1165,31 +1175,36 @@ def tests_results(version=None):
             LEFT JOIN test_cases tc ON tc.test_id = te.test_id
             ORDER BY te.timestamp DESC
             LIMIT ?
-        """, (limit,))
+        """,
+            (limit,),
+        )
 
         rows = cursor.fetchall()
         results = []
         for row in rows:
-            results.append({
-                "execution_id": row[0],
-                "test_id": row[1],
-                "timestamp": row[2],
-                "oru_vendor": row[3],
-                "status": row[4],
-                "successful_runs": row[5],
-                "avg_throughput_mbps": row[6],
-                "avg_jitter_ms": row[7],
-                "avg_loss_percent": row[8],
-                "avg_rsrp_dbm": row[9],
-                "avg_rsrq_db": row[10],
-                "avg_sinr_db": row[11],
-                "parameters": json.loads(row[12]) if row[12] else {},
-            })
+            results.append(
+                {
+                    "execution_id": row[0],
+                    "test_id": row[1],
+                    "timestamp": row[2],
+                    "oru_vendor": row[3],
+                    "status": row[4],
+                    "successful_runs": row[5],
+                    "avg_throughput_mbps": row[6],
+                    "avg_jitter_ms": row[7],
+                    "avg_loss_percent": row[8],
+                    "avg_rsrp_dbm": row[9],
+                    "avg_rsrq_db": row[10],
+                    "avg_sinr_db": row[11],
+                    "parameters": json.loads(row[12]) if row[12] else {},
+                }
+            )
 
         return jsonify({"results": results, "count": len(results)})
 
 
 # ========== RESULTS MANAGEMENT ==========
+
 
 @app.route("/results/export/<execution_id>", methods=["GET"])
 @app.route("/results/<version>/export/<execution_id>", methods=["GET"])
@@ -1211,11 +1226,13 @@ def list_results(version=None):
     """List all saved result files"""
     files = []
     for f in RESULTS_DIR.glob("exec_*.json"):
-        files.append({
-            "filename": f.name,
-            "size_bytes": f.stat().st_size,
-            "modified": datetime.fromtimestamp(f.stat().st_mtime).isoformat()
-        })
+        files.append(
+            {
+                "filename": f.name,
+                "size_bytes": f.stat().st_size,
+                "modified": datetime.fromtimestamp(f.stat().st_mtime).isoformat(),
+            }
+        )
 
     return jsonify({"files": files, "count": len(files)})
 
@@ -1247,7 +1264,7 @@ def analyze_execution(exec_id, version=None):
             "total_runs": raw_data.get("total_runs", 0),
             "successful_runs": raw_data.get("successful_runs", 0),
             "sideload_metadata": raw_data.get("sideload_metadata"),
-            "runs_detail": []
+            "runs_detail": [],
         }
 
         for run in raw_data.get("runs", []):
@@ -1260,12 +1277,9 @@ def analyze_execution(exec_id, version=None):
                 "iperf": run.get("iperf"),
                 "signal": run.get("ue_status", {}).get("signal"),
                 "monitoring_files": {
-                    k: v.get("raw_file") for k, v in monitoring.items()
-                    if v.get("raw_file")
+                    k: v.get("raw_file") for k, v in monitoring.items() if v.get("raw_file")
                 },
-                "monitoring_status": {
-                    k: v.get("status") for k, v in monitoring.items()
-                },
+                "monitoring_status": {k: v.get("status") for k, v in monitoring.items()},
                 "monitoring_summary": monitoring_summary,
             }
 
@@ -1293,18 +1307,18 @@ def plot_throughput(exec_id, version=None):
     if not runs:
         return jsonify({"error": "No run data"}), 404
 
-    plot_data = {
-        "runs": []
-    }
+    plot_data = {"runs": []}
 
     for run in runs:
         iperf = run.get("iperf", {})
-        plot_data["runs"].append({
-            "run_id": run.get("run_id"),
-            "throughput_mbps": iperf.get("throughput_mbps", 0),
-            "jitter_ms": iperf.get("jitter_ms", 0),
-            "loss_percent": iperf.get("lost_percent", 0)
-        })
+        plot_data["runs"].append(
+            {
+                "run_id": run.get("run_id"),
+                "throughput_mbps": iperf.get("throughput_mbps", 0),
+                "jitter_ms": iperf.get("jitter_ms", 0),
+                "loss_percent": iperf.get("lost_percent", 0),
+            }
+        )
 
     return jsonify(plot_data)
 
@@ -1325,10 +1339,7 @@ def plot_cpu(test_id, param_suffix, exec_id, run_id, version=None):
     if "cpus" not in data:
         return jsonify({"error": "Invalid CPU data"}), 400
 
-    plot_data = {
-        "timestamps": [],
-        "cpus": {}
-    }
+    plot_data = {"timestamps": [], "cpus": {}}
 
     for cpu_name, cpu_data in data["cpus"].items():
         if "usage" in cpu_data and "timeseries" in cpu_data["usage"]:
@@ -1385,6 +1396,7 @@ def health():
 
 # ========== DME ENDPOINTS ==========
 
+
 @app.route("/dme/health", methods=["GET"])
 def dme_health():
     """Minimal DME health endpoint for integration checks"""
@@ -1394,17 +1406,23 @@ def dme_health():
 @app.route("/dme/info", methods=["GET"])
 def dme_info():
     """Provide basic DME/rApp metadata for discovery"""
-    return jsonify({
-        "name": os.getenv("RAPP_NAME", "rapp-gnb-test"),
-        "version": os.getenv("RAPP_VERSION", "1.0.0"),
-        "endpoints": [
-            {"path": "/health", "method": "GET"},
-            {"path": "/dme/health", "method": "GET"}
-        ]
-    }), 200
+    return jsonify(
+        {
+            "name": os.getenv("RAPP_NAME", "rapp-gnb-test"),
+            "version": os.getenv("RAPP_VERSION", "1.0.0"),
+            "endpoints": [
+                {"path": "/health", "method": "GET"},
+                {"path": "/dme/health", "method": "GET"},
+            ],
+        }
+    ), 200
 
 
-if __name__ == "__main__":
+def main():
     # Werkzeug debugger allows code execution; enable only with FLASK_DEBUG=1
     debug = os.getenv("FLASK_DEBUG", "0") == "1"
     app.run(host="0.0.0.0", port=5000, debug=debug)
+
+
+if __name__ == "__main__":
+    main()

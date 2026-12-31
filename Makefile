@@ -1,5 +1,27 @@
+.PHONY: sync lint fmt test check run
+
+sync:
+	uv sync
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
+
+fmt:
+	uv run ruff check --fix .
+	uv run ruff format .
+
+test:
+	uv run pytest -q
+
+check: lint test
+
+run:   ## local server on :5000; load .env first: set -a; . ./.env; set +a
+	uv run rapp-tester
+
 RAPPMGR ?= http://192.168.8.69:30096
-PACKAGE_DIR := rapp-package
+PACKAGE_DIR := deploy/rapp-package
+CHART_DIR := deploy/chart
 CSAR := rapp-gnb-test.csar
 
 .PHONY: rapp-help list status csar upload prime instantiate deploy undeploy delete-instance deprime delete-rapp restart-manager
@@ -34,7 +56,7 @@ ensure-zip:
 
 csar: ensure-zip
 	@echo "Packaging CSAR from $(PACKAGE_DIR)"
-	cd "$(PACKAGE_DIR)" && zip -r "../$(CSAR)" TOSCA-Metadata Definitions Files asd.mf
+	cd "$(PACKAGE_DIR)" && zip -r "$(CURDIR)/$(CSAR)" TOSCA-Metadata Definitions Files asd.mf
 	@ls -lh "$(CSAR)"
 
 upload: csar
@@ -121,24 +143,24 @@ help:
 	@echo "  CONTAINER_ENGINE=$(CONTAINER_ENGINE)"
 
 build:
-	$(CONTAINER_ENGINE) build -t $(REGISTRY)/$(IMAGE_NAME):$(TAG) .
+	$(CONTAINER_ENGINE) build -f Containerfile -t $(REGISTRY)/$(IMAGE_NAME):$(TAG) .
 
 push: build
 	$(CONTAINER_ENGINE) push $(REGISTRY)/$(IMAGE_NAME):$(TAG)
 
 chart-package:
-	helm package chart/
+	helm package $(CHART_DIR)
 	@echo "Chart packaged: $(CHART_NAME)-*.tgz"
 
 chart-install:
-	helm install $(RELEASE_NAME) chart/ \
+	helm install $(RELEASE_NAME) $(CHART_DIR) \
 		--namespace $(NAMESPACE) \
 		--create-namespace \
 		--set image.repository=$(REGISTRY)/$(IMAGE_NAME) \
 		--set image.tag=$(TAG)
 
 chart-upgrade:
-	helm upgrade $(RELEASE_NAME) chart/ \
+	helm upgrade $(RELEASE_NAME) $(CHART_DIR) \
 		--namespace $(NAMESPACE) \
 		--set image.repository=$(REGISTRY)/$(IMAGE_NAME) \
 		--set image.tag=$(TAG)
@@ -148,9 +170,9 @@ chart-uninstall:
 
 csar-build: push
 	@echo "Building CSAR package..."
-	@mkdir -p rapp-package/Artifacts/Deployment/HELM
-	helm package chart/ --version 1.0.0 -d rapp-package/Artifacts/Deployment/HELM/
-	@cd rapp-package && zip -r ../$(CSAR_NAME) . && cd ..
+	@mkdir -p $(PACKAGE_DIR)/Artifacts/Deployment/HELM
+	helm package $(CHART_DIR) --version 1.0.0 -d $(PACKAGE_DIR)/Artifacts/Deployment/HELM/
+	@cd $(PACKAGE_DIR) && zip -r $(CURDIR)/$(CSAR_NAME) .
 	@echo "CSAR created: $(CSAR_NAME)"
 	@ls -lh $(CSAR_NAME)
 
@@ -228,5 +250,5 @@ all: push chart-upgrade
 clean:
 	rm -f $(CHART_NAME)-*.tgz
 	rm -f $(CSAR_NAME)
-	rm -rf rapp-package/Artifacts
+	rm -rf $(PACKAGE_DIR)/Artifacts
 	$(CONTAINER_ENGINE) rmi $(REGISTRY)/$(IMAGE_NAME):$(TAG) 2>/dev/null || true

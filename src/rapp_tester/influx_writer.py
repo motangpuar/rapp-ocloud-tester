@@ -1,13 +1,13 @@
+import os
 from datetime import datetime
 
 from influxdb_client import InfluxDBClient, Point, WritePrecision
 from influxdb_client.client.write_api import SYNCHRONOUS
-import os
 
 
 class InfluxWriter:
     def __init__(self):
-        self.url = os.getenv("INFLUXDB_URL","http://192.168.8.69:30138")
+        self.url = os.getenv("INFLUXDB_URL", "http://192.168.8.69:30138")
         self.token = os.getenv("INFLUXDB_TOKEN", "")
         self.org = os.getenv("INFLUXDB_ORG", "")
         self.bucket = os.getenv("INFLUXDB_BUCKET", "")
@@ -15,9 +15,7 @@ class InfluxWriter:
         self.client = InfluxDBClient(url=self.url, token=self.token, org=self.org)
         self.write_api = self.client.write_api(write_options=SYNCHRONOUS)
 
-    def write_test_result(
-        self, test_id, execution_id, oru_vendor, results, cpu_breakdown=None
-    ):
+    def write_test_result(self, test_id, execution_id, oru_vendor, results, cpu_breakdown=None):
         """Write test results to InfluxDB"""
         timestamp = datetime.utcnow()
 

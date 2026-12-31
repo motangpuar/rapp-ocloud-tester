@@ -39,9 +39,7 @@ class TEIVClient:
         )
         self.relationships = resp.json()["items"]
 
-        print(
-            f"[TEIV] Cached {len(self.cache)} entities, {len(self.relationships)} relationships"
-        )
+        print(f"[TEIV] Cached {len(self.cache)} entities, {len(self.relationships)} relationships")
         return len(self.cache)
 
     def get_odu(self, odu_urn):
@@ -50,9 +48,7 @@ class TEIVClient:
             return self.cache[odu_urn]["data"]
 
         # Fetch from TEIV
-        resp = requests.get(
-            f"{self.base}/domains/RAN/entity-types/ODUFunction/entities/{odu_urn}"
-        )
+        resp = requests.get(f"{self.base}/domains/RAN/entity-types/ODUFunction/entities/{odu_urn}")
         if resp.status_code == 200:
             data = resp.json()
             # TEIV returns: {"o-ran-smo-teiv-ran:ODUFunction": [{"id": "...", "attributes": {...}}]}

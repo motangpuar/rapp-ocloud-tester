@@ -1,6 +1,6 @@
 # API Reference
 
-All routes are in `app.py`. Request and response bodies are JSON.
+All routes are in `src/rapp_tester/app.py`. Request and response bodies are JSON.
 
 ## Paths and versions
 
@@ -11,7 +11,7 @@ curl http://localhost:5000/tests/list
 curl http://localhost:5000/tests/1.0.0/list      # same handler
 ```
 
-The column Kong says whether the route is in `rapp-package/Files/Sme/serviceapis/api-set-1.json`. Routes marked no are reachable by port-forward or in-cluster only.
+The column Kong says whether the route is in `deploy/rapp-package/Files/Sme/serviceapis/api-set-1.json`. Routes marked no are reachable by port-forward or in-cluster only.
 
 ## Authentication
 
