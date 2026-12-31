@@ -1,8 +1,8 @@
 # db.py
-import sqlite3
 import json
-from datetime import datetime
+import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 
 DB_PATH = 'rapp.db'
 

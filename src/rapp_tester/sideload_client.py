@@ -1,8 +1,8 @@
 # sideload_client.py
 import subprocess
-import json
 import time
 from pathlib import Path
+
 
 class SideloadClient:
     def __init__(self, namespace="default", pod_name="perf-audit-origin"):

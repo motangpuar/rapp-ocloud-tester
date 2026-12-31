@@ -1,11 +1,13 @@
 # ue_client.py - rewrite based on actual output
 
-import paramiko
+import json
 import os
 import re
-import json
 import subprocess
 import time
+
+import paramiko
+
 
 class UEClient:
     def __init__(self, host=None, user=None, password=None):
@@ -28,7 +30,8 @@ class UEClient:
             output = stdout.read().decode('utf-8').strip()
             returncode = stdout.channel.recv_exit_status()
             return output, returncode
-        except: return None, -1
+        except Exception:
+            return None, -1
 
     def close(self):
         if self.client:
@@ -135,7 +138,7 @@ class UEClient:
             return None
         try:
             return json.loads(out)
-        except:
+        except Exception:
             return None
 
     def get_signal(self):
@@ -359,7 +362,7 @@ class UEClient:
 
             stdout, _ = process.communicate(timeout=5)
             return stdout
-        except:
+        except Exception:
             return None
 
     def get_radio_log_status(self):

@@ -13,18 +13,18 @@ import requests
 import yaml
 from flask import Flask, jsonify, request
 
-import db
-from ue_client import UEClient
+from rapp_tester import db
+from rapp_tester.ue_client import UEClient
 
 # Import validation from test orchestrator
 try:
-    from test_orchestrator_rapp import (
+    from rapp_tester.orchestrator import (
         TestCaseValidator,
+        validate_and_submit_test,
         validate_test_case,
-        validate_and_submit_test
     )
 except ImportError:
-    # Fallback if test_orchestrator_rapp not available
+    # Fallback if rapp_tester.orchestrator not available
     TestCaseValidator = None
     validate_test_case = None
     validate_and_submit_test = None
@@ -70,7 +70,7 @@ def check_ue_status():
         if resp.status_code == 200:
             s = resp.json()
             return s.get("attached", False) and s.get("data_ip") is not None, s
-    except:
+    except Exception:
         pass
     return False, None
 
@@ -120,7 +120,7 @@ def toggle_airplane_mode():
         time.sleep(2)
         requests.post(f"{RAPP_URL}/ue/airplane/off", timeout=10)
         time.sleep(5)
-    except:
+    except Exception:
         pass
 
 
@@ -718,7 +718,7 @@ def execute_single_test(test_case, param_set, test_id, token=None):
 
     filepath = save_execution_results(test_id, exec_id, param_set, execution_data)
 
-    print(f"[DEBUG] 30s between test")
+    print("[DEBUG] 30s between test")
     time.sleep(30)
 
     return {
@@ -851,7 +851,7 @@ def sideload_register(version=None):
                     first_working = ip
             else:
                 validated_ips.append({"ip": ip, "reachable": False})
-        except:
+        except Exception:
             validated_ips.append({"ip": ip, "reachable": False})
 
     if not first_working:
@@ -955,7 +955,7 @@ def tests_validate(version=None):
         if not validate_test_case:
             return jsonify({
                 "error": "Validation service not available",
-                "detail": "test_orchestrator_rapp module not imported"
+                "detail": "rapp_tester.orchestrator module not imported"
             }), 503
 
         token = extract_bearer_token(request)
@@ -987,7 +987,7 @@ def tests_create(version=None):
         if not validate_test_case:
             return jsonify({
                 "error": "Test service not available",
-                "detail": "test_orchestrator_rapp module not imported"
+                "detail": "rapp_tester.orchestrator module not imported"
             }), 503
 
         token = extract_bearer_token(request)
@@ -1404,7 +1404,11 @@ def dme_info():
     }), 200
 
 
-if __name__ == "__main__":
+def main():
     # Werkzeug debugger allows code execution; enable only with FLASK_DEBUG=1
     debug = os.getenv("FLASK_DEBUG", "0") == "1"
     app.run(host="0.0.0.0", port=5000, debug=debug)
+
+
+if __name__ == "__main__":
+    main()

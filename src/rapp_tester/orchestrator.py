@@ -1,12 +1,12 @@
-# test_orchestrator_rapp.py
+# orchestrator.py: test case validation and CLI client
 import json
-import requests
-from datetime import datetime
-import time
-import itertools
-import subprocess
 import os
-from typing import Dict, List, Tuple, Any
+import subprocess
+import time
+from datetime import datetime
+from typing import Any, Dict, List, Tuple
+
+import requests
 
 # Optional imports for visualization/analysis (not needed for core validation)
 try:
@@ -34,7 +34,7 @@ except ImportError:
     print("[WARN] numpy not available - numerical analysis will be limited")
 
 try:
-    from jsonschema import validate, ValidationError
+    from jsonschema import ValidationError, validate
 except ImportError:
     print("[WARN] jsonschema not available - schema validation will be skipped")
     validate = None
@@ -457,7 +457,7 @@ def validate_and_submit_test(test_data: Dict, token: str = None, validate_only: 
         return result
     
     # Step 2: Submit to rApp
-    print(f"  [SUBMIT] Sending to rApp...")
+    print("  [SUBMIT] Sending to rApp...")
     try:
         headers = {
             "Content-Type": "application/json"
@@ -565,8 +565,9 @@ def generate_test_cases_yaml():
 
 def create_test_yaml_files(test_cases):
     """Write test cases to YAML files"""
-    import yaml
     import os
+
+    import yaml
 
     os.makedirs('test_cases/timing_windows', exist_ok=True)
 
@@ -767,8 +768,8 @@ def main():
     plot_test_results(results, timestamp)
 
     print(f"\n{'='*70}")
-    print(f"Test suite complete")
-    print(f"Summary:")
+    print("Test suite complete")
+    print("Summary:")
     print(f"  Total test cases generated: {len(test_cases)}")
     print(f"  Valid test cases: {validation_summary['valid']}")
     print(f"  Invalid test cases: {validation_summary['invalid']}")
@@ -782,9 +783,9 @@ if __name__ == "__main__":
     # Support CLI validation mode
     if len(sys.argv) > 1:
         if sys.argv[1] == "validate":
-            # Usage: python test_orchestrator_rapp.py validate <json_file> [--token <token>]
+            # Usage: python -m rapp_tester.orchestrator validate <json_file> [--token <token>]
             if len(sys.argv) < 3:
-                print("Usage: python test_orchestrator_rapp.py validate <json_file> [--token <token>]")
+                print("Usage: python -m rapp_tester.orchestrator validate <json_file> [--token <token>]")
                 sys.exit(1)
             
             json_file = sys.argv[2]

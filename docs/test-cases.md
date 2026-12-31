@@ -1,6 +1,6 @@
 # Test Cases
 
-A test case is a YAML file in `test_cases/` (or a JSON body to `/tests/create`). It names the network functions to deploy, the parameters to sweep, and how many measurement runs to take. Examples: `test_cases/*.yaml` and `test_case_examples.sh`.
+A test case is a YAML file in `test_cases/` (or a JSON body to `/tests/create`). It names the network functions to deploy, the parameters to sweep, and how many measurement runs to take. Examples: `test_cases/*.yaml` and `scripts/test_case_examples.sh`.
 
 ## Format
 
